@@ -9,10 +9,12 @@ El Z.AI CLI Assistant es una herramienta que te permite interactuar con un model
 ## Características
 
 - Chat interactivo con Z.AI
-- Búsqueda web integrada
-- Extracción de contenido de páginas web
+- Búsqueda web integrada (`/buscar`)
+- Búsqueda de noticias (`/noticias`)
+- Extracción de contenido de páginas web (`/leer`)
 - Soporte para entrada estándar (stdin)
-- Interfaz de usuario en español
+- Interfaz de usuario en español con colores
+- Manejo de errores robusto
 
 ## Requisitos
 
@@ -21,8 +23,6 @@ El Z.AI CLI Assistant es una herramienta que te permite interactuar con un model
 - Una clave de API de Z.AI
 
 ## Instalación
-
-Sigue estos pasos para instalar y configurar el asistente:
 
 1. **Clona el repositorio**:
    ```bash
