@@ -2,7 +2,12 @@ import sys
 import io
 import subprocess
 import re
+import logging
 from openai import OpenAI
+
+# Configurar logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
 # Forzar stdout a UTF-8
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
@@ -20,6 +25,15 @@ SYSTEM_PROMPT = (
 )
 
 def sanitize_content(text):
+    """
+    Sanitiza el texto para evitar inyecciones y caracteres no deseados.
+    
+    Args:
+        text (str): El texto a sanitizar.
+        
+    Returns:
+        str: El texto sanitizado.
+    """
     if text is None:
         return ""
     if not isinstance(text, str):
@@ -29,6 +43,12 @@ def sanitize_content(text):
     return text
 
 def check_ddgs():
+    """
+    Verifica si ddgs está instalado.
+    
+    Returns:
+        bool: True si ddgs está instalado, False en caso contrario.
+    """
     try:
         subprocess.run(["ddgs", "--version"], capture_output=True, timeout=2)
         return True
@@ -36,8 +56,18 @@ def check_ddgs():
         return False
 
 def web_search(query, max_results=5):
+    """
+    Realiza una búsqueda web usando ddgs.
+    
+    Args:
+        query (str): La consulta de búsqueda.
+        max_results (int): Número máximo de resultados.
+        
+    Returns:
+        str: Los resultados de la búsqueda o None si hay error.
+    """
     if not check_ddgs():
-        print("⚠️  ddgs no está instalado. Instala con: pip install ddgs", file=sys.stderr)
+        logger.warning("ddgs no está instalado. Instala con: pip install ddgs")
         return None
     try:
         result = subprocess.run(
@@ -47,46 +77,106 @@ def web_search(query, max_results=5):
             timeout=15
         )
         if result.returncode != 0:
-            print(f"Error en ddgs: {result.stderr}", file=sys.stderr)
+            logger.error(f"Error en ddgs: {result.stderr}")
             return None
         return result.stdout
     except subprocess.TimeoutExpired:
-        print("La búsqueda tardó demasiado.", file=sys.stderr)
+        logger.error("La búsqueda tardó demasiado.")
         return None
     except Exception as e:
-        print(f"Error inesperado: {e}", file=sys.stderr)
+        logger.error(f"Error inesperado: {e}")
         return None
 
+def is_valid_url(url):
+    """
+    Valida si una URL tiene un formato válido.
+    
+    Args:
+        url (str): La URL a validar.
+        
+    Returns:
+        bool: True si la URL es válida, False en caso contrario.
+    """
+    url_pattern = re.compile(
+        r'^(?:http|ftp)s?://'  # http:// or https://
+        r'(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+(?:[A-Z]{2,6}\.?|[A-Z0-9-]{2,}\.?)|'  # domain...
+        r'localhost|'  # localhost...
+        r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}|'  # ...or ipv4
+        r'\[?[A-F0-9]*:[A-F0-9:]+\]?)'  # ...or ipv6
+        r'(?::\d+)?'  # optional port
+        r'(?:/?|[/?]\S+)$', re.IGNORECASE)
+    return re.match(url_pattern, url) is not None
+
 def fetch_webpage(url):
-    """Extrae el contenido de una página web usando curl + html2text."""
+    """
+    Extrae el contenido de una página web usando curl y html2text.
+    
+    Args:
+        url (str): La URL de la página web.
+        
+    Returns:
+        str: El contenido de la página o None si hay error.
+    """
     url = url.strip().strip('<>')
+    
+    # Validar URL
+    if not is_valid_url(url):
+        logger.error(f"URL inválida: {url}")
+        return None
+        
     try:
         # Usar curl para obtener el HTML y html2text para convertirlo a texto plano
         result = subprocess.run(
-            f"curl -sL --compressed '{url}' | html2text -width 0 -style pretty",
-            shell=True,
+            ["curl", "-sL", "--compressed", url],
             capture_output=True,
             text=True,
             timeout=15
         )
+        
         if result.returncode != 0:
-            print(f"Error al extraer contenido: {result.stderr}", file=sys.stderr)
+            logger.error(f"Error al obtener la página: {result.stderr}")
+            return None
+        
+        # Convertir HTML a texto
+        html2text_result = subprocess.run(
+            ["html2text", "-width", "0", "-style", "pretty"],
+            input=result.stdout,
+            capture_output=True,
+            text=True,
+            timeout=15
+        )
+        
+        if html2text_result.returncode != 0:
+            logger.error(f"Error al convertir HTML a texto: {html2text_result.stderr}")
             return None
         
         # Si no hay salida, algo falló
-        if not result.stdout.strip():
-            print("No se obtuvo contenido de la página.", file=sys.stderr)
+        content = html2text_result.stdout
+        if not content.strip():
+            logger.error("No se obtuvo contenido de la página.")
             return None
             
-        return result.stdout
+        return content
     except subprocess.TimeoutExpired:
-        print("La lectura de la página tardó demasiado.", file=sys.stderr)
+        logger.error("La lectura de la página tardó demasiado.")
         return None
     except Exception as e:
-        print(f"Error inesperado: {e}", file=sys.stderr)
+        logger.error(f"Error inesperado: {e}")
         return None
 
 def get_response(messages):
+    """
+    Obtiene una respuesta del modelo de Z.AI.
+    
+    Args:
+        messages (list): Lista de mensajes para el chat.
+        
+    Returns:
+        str: La respuesta del modelo.
+        
+    Raises:
+        Exception: Si hay un error en la API.
+    """
     try:
         response = client.chat.completions.create(
             model="glm-4.5-flash",
@@ -99,14 +189,23 @@ def get_response(messages):
         if hasattr(e, 'response') and e.response is not None:
             try:
                 error_detail = e.response.json()
-                print(f"Error de API: {error_detail}", file=sys.stderr)
+                logger.error(f"Error de API: {error_detail}")
             except:
-                print(f"Error de API: {e.response.text}", file=sys.stderr)
+                logger.error(f"Error de API: {e.response.text}")
         else:
-            print(f"Error: {e}", file=sys.stderr)
+            logger.error(f"Error: {e}")
         raise
 
 def get_user_input(prompt="> "):
+    """
+    Obtiene la entrada del usuario.
+    
+    Args:
+        prompt (str): El prompt a mostrar.
+        
+    Returns:
+        str: La entrada del usuario.
+    """
     if sys.stdin.isatty():
         return input(prompt)
     else:
@@ -118,6 +217,15 @@ def get_user_input(prompt="> "):
             return input(prompt)
 
 def ask_confirm(prompt="¿Enviar al modelo? (s/N): "):
+    """
+    Pide confirmación al usuario.
+    
+    Args:
+        prompt (str): El prompt de confirmación.
+        
+    Returns:
+        bool: True si el usuario confirma, False en caso contrario.
+    """
     while True:
         respuesta = input(prompt).strip().lower()
         if respuesta in ('s', 'si', 'sí', 'y', 'yes'):
@@ -128,6 +236,12 @@ def ask_confirm(prompt="¿Enviar al modelo? (s/N): "):
             print("Responde 's' o 'n'", file=sys.stderr)
 
 def chat_loop(initial_messages=None):
+    """
+    Bucle principal del chat.
+    
+    Args:
+        initial_messages (list, optional): Mensajes iniciales.
+    """
     if initial_messages is None:
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     else:
@@ -236,10 +350,13 @@ def chat_loop(initial_messages=None):
             print("\nSaliendo del chat...", file=sys.stderr)
             break
         except Exception as e:
-            print(f"Error: {e}", file=sys.stderr)
+            logger.error(f"Error: {e}")
             continue
 
 def main():
+    """
+    Función principal del programa.
+    """
     if not sys.stdin.isatty():
         input_text = sys.stdin.read().strip()
         if not input_text:
@@ -255,7 +372,7 @@ def main():
             try:
                 print(get_response(messages))
             except Exception as e:
-                print(f"Error: {e}", file=sys.stderr)
+                logger.error(f"Error: {e}")
             sys.exit(0)
         else:
             user_message = f"Analiza esto brevemente.\n\n--- INICIO DEL TEXTO ---\n{input_text}\n--- FIN ---"
@@ -269,7 +386,7 @@ def main():
                 messages.append({"role": "assistant", "content": sanitize_content(response)})
                 chat_loop(initial_messages=messages)
             except Exception as e:
-                print(f"Error: {e}", file=sys.stderr)
+                logger.error(f"Error: {e}")
                 sys.exit(1)
     else:
         chat_loop()
