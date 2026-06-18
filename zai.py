@@ -291,11 +291,18 @@ def chat_loop(initial_messages=None):
                     print("No se envió al modelo. Continuando...", file=sys.stderr)
                     continue
 
+                # Pedir comentario adicional
+                comment = get_user_input("Escribe tu comentario o pregunta adicional: ")
+                comment = comment.strip()
+
+                # Sanitizar
                 safe_query = sanitize_content(query)
                 safe_results = sanitize_content(search_results)
+                safe_comment = sanitize_content(comment)
+                
                 messages.append({
                     "role": "user",
-                    "content": f"Realiza una búsqueda web sobre: {safe_query}\n\nResultados de búsqueda:\n{safe_results}\n\nBasado en estos resultados, responde mi consulta original."
+                    "content": f"Realiza una búsqueda web sobre: {safe_query}\n\nResultados de búsqueda:\n{safe_results}\n\nComentario adicional: {safe_comment}\n\nBasado en estos resultados y el comentario, responde mi consulta original."
                 })
                 response = get_response(messages)
                 print(response)
@@ -325,11 +332,18 @@ def chat_loop(initial_messages=None):
                     print("No se envió al modelo. Continuando...", file=sys.stderr)
                     continue
 
-                safe_content = sanitize_content(page_content)
+                # Pedir comentario adicional
+                comment = get_user_input("Escribe tu comentario o pregunta adicional: ")
+                comment = comment.strip()
+
+                # Sanitizar
                 safe_url = sanitize_content(url)
+                safe_content = sanitize_content(page_content)
+                safe_comment = sanitize_content(comment)
+                
                 messages.append({
                     "role": "user",
-                    "content": f"Contenido de la página {safe_url}:\n\n{safe_content}\n\nResponde o analiza según lo que te pregunte."
+                    "content": f"Contenido de la página {safe_url}:\n\n{safe_content}\n\nComentario adicional: {safe_comment}\n\nResponde o analiza según lo que te pregunte."
                 })
                 response = get_response(messages)
                 print(response)
