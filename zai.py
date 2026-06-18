@@ -71,13 +71,16 @@ def check_ddgs():
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return False
 
-def web_search(query, max_results=5):
+def web_search(query, max_results=10, search_type="text", region=None, site=None):
     """
-    Realiza una búsqueda web usando ddgs.
+    Realiza una búsqueda web usando ddgs con opciones personalizadas.
     
     Args:
         query (str): La consulta de búsqueda.
-        max_results (int): Número máximo de resultados.
+        max_results (int): Número máximo de resultados (por defecto 10).
+        search_type (str): Tipo de búsqueda: "text" o "news".
+        region (str, optional): Región para la búsqueda.
+        site (str, optional): Sitio específico para buscar.
         
     Returns:
         str: Los resultados de la búsqueda o None si hay error.
@@ -85,10 +88,25 @@ def web_search(query, max_results=5):
     if not check_ddgs():
         console.print("[error]ddgs no está instalado. Instala con: pip install ddgs[/error]")
         return None
+        
+    # Construir el comando base
+    if search_type == "news":
+        cmd = ["ddgs", "news"]
+    else:
+        cmd = ["ddgs", "text"]
+    
+    # Agregar parámetros
+    cmd.extend(["-k", query, "-m", str(max_results)])
+    
+    if region:
+        cmd.extend(["-r", region])
+    if site:
+        cmd.extend(["-s", site])
+    
     try:
-        console.print("[info]Realizando búsqueda...[/info]")
+        console.print(f"[info]Realizando búsqueda {search_type}...[/info]")
         result = subprocess.run(
-            ["ddgs", "text", "-k", query, "-m", str(max_results)],
+            cmd,
             capture_output=True,
             text=True,
             timeout=15
@@ -271,6 +289,7 @@ def chat_loop(initial_messages=None):
     console.print(Panel("Iniciando chat con Z.AI", title="Bienvenido", style="system"))
     console.print("[command]Comandos disponibles:[/command]")
     console.print("  [command]/buscar <consulta>[/command]  - búsqueda web (te muestra resultados antes de enviar)")
+    console.print("  [command]/noticias <consulta>[/command] - búsqueda de noticias (te muestra resultados antes de enviar)")
     console.print("  [command]/leer <url>[/command]         - extraer contenido de una URL (te lo muestra antes de enviar)")
     console.print("  [command]/exit[/command]               - salir")
 
@@ -317,6 +336,43 @@ def chat_loop(initial_messages=None):
                 messages.append({
                     "role": "user",
                     "content": f"Realiza una búsqueda web sobre: {safe_query}\n\nResultados de búsqueda:\n{safe_results}\n\nComentario adicional: {safe_comment}\n\nBasado en estos resultados y el comentario, responde mi consulta original."
+                })
+                response = get_response(messages)
+                console.print(Panel(Markdown(response), title="Asistente", border_style="green"))
+                messages.append({"role": "assistant", "content": sanitize_content(response)})
+                continue
+
+            # --- BÚSQUEDA DE NOTICIAS ---
+            if user_input.startswith("/noticias "):
+                query = user_input[10:].strip()
+                if not query:
+                    console.print("[error]Uso: /noticias <palabras clave>[/error]")
+                    continue
+
+                console.print("[info]Buscando noticias...[/info]")
+                search_results = web_search(query, search_type="news")
+                if not search_results:
+                    console.print("[error]No se encontraron resultados o error en búsqueda.[/error]")
+                    continue
+
+                console.print(Panel(search_results, title="📰 Resultados de Noticias", border_style="yellow"))
+
+                if not ask_confirm():
+                    console.print("[info]No se envió al modelo. Continuando...[/info]")
+                    continue
+
+                # Pedir comentario adicional
+                comment = get_user_input("[user]Escribe tu comentario o pregunta adicional: [/user]")
+                comment = comment.strip()
+
+                # Sanitizar
+                safe_query = sanitize_content(query)
+                safe_results = sanitize_content(search_results)
+                safe_comment = sanitize_content(comment)
+                
+                messages.append({
+                    "role": "user",
+                    "content": f"Realiza una búsqueda de noticias sobre: {safe_query}\n\nResultados de noticias:\n{safe_results}\n\nComentario adicional: {safe_comment}\n\nBasado en estos resultados y el comentario, responde mi consulta original."
                 })
                 response = get_response(messages)
                 console.print(Panel(Markdown(response), title="Asistente", border_style="green"))
