@@ -3,7 +3,10 @@ import io
 import subprocess
 import re
 import logging
-from openai import OpenAI
+from rich.console import Console
+from rich.panel import Panel
+from rich.markdown import Markdown
+from rich.theme import Theme
 
 # Configurar logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -13,6 +16,18 @@ logger = logging.getLogger(__name__)
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
 
 from config import API_KEY
+
+# Configurar Rich con tema personalizado
+custom_theme = Theme({
+    "system": "bold yellow",
+    "user": "bold blue",
+    "assistant": "bold green",
+    "command": "bold magenta",
+    "error": "bold red",
+    "success": "bold green",
+    "info": "bold cyan"
+})
+console = Console(theme=custom_theme)
 
 client = OpenAI(
     api_key=API_KEY,
@@ -67,9 +82,10 @@ def web_search(query, max_results=5):
         str: Los resultados de la búsqueda o None si hay error.
     """
     if not check_ddgs():
-        logger.warning("ddgs no está instalado. Instala con: pip install ddgs")
+        console.print("[error]ddgs no está instalado. Instala con: pip install ddgs[/error]")
         return None
     try:
+        console.print("[info]Realizando búsqueda...[/info]")
         result = subprocess.run(
             ["ddgs", "text", "-k", query, "-m", str(max_results)],
             capture_output=True,
@@ -77,14 +93,14 @@ def web_search(query, max_results=5):
             timeout=15
         )
         if result.returncode != 0:
-            logger.error(f"Error en ddgs: {result.stderr}")
+            console.print(f"[error]Error en ddgs: {result.stderr}[/error]")
             return None
         return result.stdout
     except subprocess.TimeoutExpired:
-        logger.error("La búsqueda tardó demasiado.")
+        console.print("[error]La búsqueda tardó demasiado.[/error]")
         return None
     except Exception as e:
-        logger.error(f"Error inesperado: {e}")
+        console.print(f"[error]Error inesperado: {e}[/error]")
         return None
 
 def is_valid_url(url):
@@ -121,10 +137,11 @@ def fetch_webpage(url):
     
     # Validar URL
     if not is_valid_url(url):
-        logger.error(f"URL inválida: {url}")
+        console.print(f"[error]URL inválida: {url}[/error]")
         return None
         
     try:
+        console.print("[info]Extrayendo contenido de la página...[/info]")
         # Usar curl para obtener el HTML y html2text para convertirlo a texto plano
         result = subprocess.run(
             ["curl", "-sL", "--compressed", url],
@@ -134,7 +151,7 @@ def fetch_webpage(url):
         )
         
         if result.returncode != 0:
-            logger.error(f"Error al obtener la página: {result.stderr}")
+            console.print(f"[error]Error al obtener la página: {result.stderr}[/error]")
             return None
         
         # Convertir HTML a texto
@@ -147,21 +164,21 @@ def fetch_webpage(url):
         )
         
         if html2text_result.returncode != 0:
-            logger.error(f"Error al convertir HTML a texto: {html2text_result.stderr}")
+            console.print(f"[error]Error al convertir HTML a texto: {html2text_result.stderr}[/error]")
             return None
         
         # Si no hay salida, algo falló
         content = html2text_result.stdout
         if not content.strip():
-            logger.error("No se obtuvo contenido de la página.")
+            console.print("[error]No se obtuvo contenido de la página.[/error]")
             return None
             
         return content
     except subprocess.TimeoutExpired:
-        logger.error("La lectura de la página tardó demasiado.")
+        console.print("[error]La lectura de la página tardó demasiado.[/error]")
         return None
     except Exception as e:
-        logger.error(f"Error inesperado: {e}")
+        console.print(f"[error]Error inesperado: {e}[/error]")
         return None
 
 def get_response(messages):
@@ -189,11 +206,11 @@ def get_response(messages):
         if hasattr(e, 'response') and e.response is not None:
             try:
                 error_detail = e.response.json()
-                logger.error(f"Error de API: {error_detail}")
+                console.print(f"[error]Error de API: {error_detail}[/error]")
             except:
-                logger.error(f"Error de API: {e.response.text}")
+                console.print(f"[error]Error de API: {e.response.text}[/error]")
         else:
-            logger.error(f"Error: {e}")
+            console.print(f"[error]Error: {e}[/error]")
         raise
 
 def get_user_input(prompt="> "):
@@ -233,7 +250,7 @@ def ask_confirm(prompt="¿Enviar al modelo? (s/N): "):
         elif respuesta in ('n', 'no', 'nope', ''):
             return False
         else:
-            print("Responde 's' o 'n'", file=sys.stderr)
+            console.print("[error]Responde 's' o 'n'[/error]")
 
 def chat_loop(initial_messages=None):
     """
@@ -250,49 +267,45 @@ def chat_loop(initial_messages=None):
         else:
             messages = list(initial_messages)
 
-    print("Iniciando chat con Z.AI.", file=sys.stderr)
-    print("Comandos:", file=sys.stderr)
-    print("  /buscar <consulta>  - búsqueda web (te muestra resultados antes de enviar)", file=sys.stderr)
-    print("  /leer <url>         - extraer contenido de una URL (te lo muestra antes de enviar)", file=sys.stderr)
-    print("  /exit               - salir", file=sys.stderr)
+    console.print(Panel("Iniciando chat con Z.AI", title="Bienvenido", style="system"))
+    console.print("[command]Comandos disponibles:[/command]")
+    console.print("  [command]/buscar <consulta>[/command]  - búsqueda web (te muestra resultados antes de enviar)")
+    console.print("  [command]/leer <url>[/command]         - extraer contenido de una URL (te lo muestra antes de enviar)")
+    console.print("  [command]/exit[/command]               - salir")
 
     while True:
         try:
-            user_input = get_user_input("> ")
+            user_input = get_user_input("[user]> [/user]")
             if user_input is None:
-                print("\nSaliendo del chat...", file=sys.stderr)
+                console.print("\n[info]Saliendo del chat...[/info]")
                 break
             user_input = user_input.strip()
 
             if user_input.lower() in ("/exit", "/quit"):
-                print("Saliendo del chat...", file=sys.stderr)
+                console.print("[info]Saliendo del chat...[/info]")
                 break
 
             # --- BÚSQUEDA ---
             if user_input.startswith("/buscar "):
                 query = user_input[8:].strip()
                 if not query:
-                    print("Uso: /buscar <palabras clave>", file=sys.stderr)
+                    console.print("[error]Uso: /buscar <palabras clave>[/error]")
                     continue
 
-                print("Buscando...", file=sys.stderr)
+                console.print("[info]Buscando...[/info]")
                 search_results = web_search(query)
                 if not search_results:
-                    print("No se encontraron resultados o error en búsqueda.", file=sys.stderr)
+                    console.print("[error]No se encontraron resultados o error en búsqueda.[/error]")
                     continue
 
-                print("\n" + "="*50)
-                print("📋 RESULTADOS DE BÚSQUEDA (puedes leerlos antes de enviar)")
-                print("="*50)
-                print(search_results)
-                print("="*50 + "\n")
+                console.print(Panel(search_results, title="📋 Resultados de Búsqueda", border_style="yellow"))
 
                 if not ask_confirm():
-                    print("No se envió al modelo. Continuando...", file=sys.stderr)
+                    console.print("[info]No se envió al modelo. Continuando...[/info]")
                     continue
 
                 # Pedir comentario adicional
-                comment = get_user_input("Escribe tu comentario o pregunta adicional: ")
+                comment = get_user_input("[user]Escribe tu comentario o pregunta adicional: [/user]")
                 comment = comment.strip()
 
                 # Sanitizar
@@ -305,7 +318,7 @@ def chat_loop(initial_messages=None):
                     "content": f"Realiza una búsqueda web sobre: {safe_query}\n\nResultados de búsqueda:\n{safe_results}\n\nComentario adicional: {safe_comment}\n\nBasado en estos resultados y el comentario, responde mi consulta original."
                 })
                 response = get_response(messages)
-                print(response)
+                console.print(Panel(Markdown(response), title="Asistente", border_style="green"))
                 messages.append({"role": "assistant", "content": sanitize_content(response)})
                 continue
 
@@ -313,27 +326,23 @@ def chat_loop(initial_messages=None):
             if user_input.startswith("/leer "):
                 url = user_input[6:].strip().strip('<>')
                 if not url:
-                    print("Uso: /leer <URL>", file=sys.stderr)
+                    console.print("[error]Uso: /leer <URL>[/error]")
                     continue
 
-                print("Extrayendo contenido de la página...", file=sys.stderr)
+                console.print("[info]Extrayendo contenido de la página...[/info]")
                 page_content = fetch_webpage(url)
                 if not page_content:
-                    print("No se pudo obtener el contenido de la página.", file=sys.stderr)
+                    console.print("[error]No se pudo obtener el contenido de la página.[/error]")
                     continue
 
-                print("\n" + "="*50)
-                print(f"📄 CONTENIDO EXTRAÍDO (puedes leerlo antes de enviar)")
-                print("="*50)
-                print(page_content)
-                print("="*50 + "\n")
+                console.print(Panel(page_content, title=f"📄 Contenido Extraído de {url}", border_style="yellow"))
 
                 if not ask_confirm():
-                    print("No se envió al modelo. Continuando...", file=sys.stderr)
+                    console.print("[info]No se envió al modelo. Continuando...[/info]")
                     continue
 
                 # Pedir comentario adicional
-                comment = get_user_input("Escribe tu comentario o pregunta adicional: ")
+                comment = get_user_input("[user]Escribe tu comentario o pregunta adicional: [/user]")
                 comment = comment.strip()
 
                 # Sanitizar
@@ -346,25 +355,25 @@ def chat_loop(initial_messages=None):
                     "content": f"Contenido de la página {safe_url}:\n\n{safe_content}\n\nComentario adicional: {safe_comment}\n\nResponde o analiza según lo que te pregunte."
                 })
                 response = get_response(messages)
-                print(response)
+                console.print(Panel(Markdown(response), title="Asistente", border_style="green"))
                 messages.append({"role": "assistant", "content": sanitize_content(response)})
                 continue
 
             # --- MENSAJE NORMAL ---
             safe_input = sanitize_content(user_input)
             if not safe_input:
-                print("Mensaje vacío. Escribe algo.", file=sys.stderr)
+                console.print("[error]Mensaje vacío. Escribe algo.[/error]")
                 continue
             messages.append({"role": "user", "content": safe_input})
             response = get_response(messages)
-            print(response)
+            console.print(Panel(Markdown(response), title="Asistente", border_style="green"))
             messages.append({"role": "assistant", "content": sanitize_content(response)})
 
         except KeyboardInterrupt:
-            print("\nSaliendo del chat...", file=sys.stderr)
+            console.print("\n[info]Saliendo del chat...[/info]")
             break
         except Exception as e:
-            logger.error(f"Error: {e}")
+            console.print(f"[error]Error: {e}[/error]")
             continue
 
 def main():
@@ -384,9 +393,10 @@ def main():
                 {"role": "user", "content": sanitize_content(user_message)}
             ]
             try:
-                print(get_response(messages))
+                response = get_response(messages)
+                console.print(Panel(Markdown(response), title="Asistente", border_style="green"))
             except Exception as e:
-                logger.error(f"Error: {e}")
+                console.print(f"[error]Error: {e}[/error]")
             sys.exit(0)
         else:
             user_message = f"Analiza esto brevemente.\n\n--- INICIO DEL TEXTO ---\n{input_text}\n--- FIN ---"
@@ -396,11 +406,11 @@ def main():
             ]
             try:
                 response = get_response(messages)
-                print(response)
+                console.print(Panel(Markdown(response), title="Asistente", border_style="green"))
                 messages.append({"role": "assistant", "content": sanitize_content(response)})
                 chat_loop(initial_messages=messages)
             except Exception as e:
-                logger.error(f"Error: {e}")
+                console.print(f"[error]Error: {e}[/error]")
                 sys.exit(1)
     else:
         chat_loop()
