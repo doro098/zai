@@ -1,0 +1,2 @@
+
+3. Configura tu API key en el archivo `config.py`:
