@@ -9,7 +9,7 @@ from rich.markdown import Markdown
 from rich.theme import Theme
 from openai import OpenAI
 
-# Configurar logging
+# Configuración
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
@@ -18,7 +18,7 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='repla
 
 from config import API_KEY
 
-# Configurar Rich con tema personalizado
+# Configuración de Rich
 custom_theme = Theme({
     "system": "bold yellow",
     "user": "bold blue",
@@ -30,26 +30,21 @@ custom_theme = Theme({
 })
 console = Console(theme=custom_theme)
 
+# Configuración del cliente de Z.AI
 client = OpenAI(
     api_key=API_KEY,
     base_url="https://api.z.ai/api/paas/v4/"
 )
 
+# Prompt del sistema
 SYSTEM_PROMPT = (
     "Eres un asistente CLI experto y conciso. Responde siempre en español. "
     "Si te dan un código o texto, analízalo según la instrucción del usuario."
 )
 
+# Funciones de utilidad
 def sanitize_content(text):
-    """
-    Sanitiza el texto para evitar inyecciones y caracteres no deseados.
-    
-    Args:
-        text (str): El texto a sanitizar.
-        
-    Returns:
-        str: El texto sanitizado.
-    """
+    """Sanitiza texto para evitar inyecciones y caracteres no deseados."""
     if text is None:
         return ""
     if not isinstance(text, str):
@@ -59,43 +54,22 @@ def sanitize_content(text):
     return text
 
 def check_ddgs():
-    """
-    Verifica si ddgs está instalado.
-    
-    Returns:
-        bool: True si ddgs está instalado, False en caso contrario.
-    """
+    """Verifica si ddgs está instalado."""
     try:
         subprocess.run(["ddgs", "--version"], capture_output=True, timeout=2)
         return True
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return False
 
+# Funciones de búsqueda web
 def web_search(query, max_results=10, search_type="text", region=None, site=None):
-    """
-    Realiza una búsqueda web usando ddgs con opciones personalizadas.
-    
-    Args:
-        query (str): La consulta de búsqueda.
-        max_results (int): Número máximo de resultados (por defecto 10).
-        search_type (str): Tipo de búsqueda: "text" o "news".
-        region (str, optional): Región para la búsqueda.
-        site (str, optional): Sitio específico para buscar.
-        
-    Returns:
-        str: Los resultados de la búsqueda o None si hay error.
-    """
+    """Realiza búsqueda web usando ddgs."""
     if not check_ddgs():
         console.print("[error]ddgs no está instalado. Instala con: pip install ddgs[/error]")
         return None
         
-    # Construir el comando base
-    if search_type == "news":
-        cmd = ["ddgs", "news"]
-    else:
-        cmd = ["ddgs", "text"]
-    
-    # Agregar parámetros
+    # Construir comando
+    cmd = ["ddgs", "news"] if search_type == "news" else ["ddgs", "text"]
     cmd.extend(["-k", query, "-m", str(max_results)])
     
     if region:
@@ -105,12 +79,8 @@ def web_search(query, max_results=10, search_type="text", region=None, site=None
     
     try:
         console.print(f"[info]Realizando búsqueda {search_type}...[/info]")
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=15
-        )
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        
         if result.returncode != 0:
             console.print(f"[error]Error en ddgs: {result.stderr}[/error]")
             return None
@@ -123,45 +93,29 @@ def web_search(query, max_results=10, search_type="text", region=None, site=None
         return None
 
 def is_valid_url(url):
-    """
-    Valida si una URL tiene un formato válido.
-    
-    Args:
-        url (str): La URL a validar.
-        
-    Returns:
-        bool: True si la URL es válida, False en caso contrario.
-    """
+    """Valida formato de URL."""
     url_pattern = re.compile(
-        r'^(?:http|ftp)s?://'  # http:// or https://
-        r'(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+(?:[A-Z]{2,6}\.?|[A-Z0-9-]{2,}\.?)|'  # domain...
-        r'localhost|'  # localhost...
-        r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}|'  # ...or ipv4
-        r'\[?[A-F0-9]*:[A-F0-9:]+\]?)'  # ...or ipv6
-        r'(?::\d+)?'  # optional port
+        r'^(?:http|ftp)s?://'
+        r'(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+(?:[A-Z]{2,6}\.?|[A-Z0-9-]{2,}\.?)|'
+        r'localhost|'
+        r'\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}|'
+        r'\[?[A-F0-9]*:[A-F0-9:]+\]?)'
+        r'(?::\d+)?'
         r'(?:/?|[/?]\S+)$', re.IGNORECASE)
     return re.match(url_pattern, url) is not None
 
 def fetch_webpage(url):
-    """
-    Extrae el contenido de una página web usando curl y html2text.
-    
-    Args:
-        url (str): La URL de la página web.
-        
-    Returns:
-        str: El contenido de la página o None si hay error.
-    """
+    """Extrae contenido de una página web."""
     url = url.strip().strip('<>')
     
-    # Validar URL
     if not is_valid_url(url):
         console.print(f"[error]URL inválida: {url}[/error]")
         return None
         
     try:
         console.print("[info]Extrayendo contenido de la página...[/info]")
-        # Usar curl para obtener el HTML y html2text para convertirlo a texto plano
+        
+        # Obtener HTML con curl
         result = subprocess.run(
             ["curl", "-sL", "--compressed", url],
             capture_output=True,
@@ -186,7 +140,6 @@ def fetch_webpage(url):
             console.print(f"[error]Error al convertir HTML a texto: {html2text_result.stderr}[/error]")
             return None
         
-        # Si no hay salida, algo falló
         content = html2text_result.stdout
         if not content.strip():
             console.print("[error]No se obtuvo contenido de la página.[/error]")
@@ -200,19 +153,9 @@ def fetch_webpage(url):
         console.print(f"[error]Error inesperado: {e}[/error]")
         return None
 
+# Funciones de interacción con la API
 def get_response(messages):
-    """
-    Obtiene una respuesta del modelo de Z.AI.
-    
-    Args:
-        messages (list): Lista de mensajes para el chat.
-        
-    Returns:
-        str: La respuesta del modelo.
-        
-    Raises:
-        Exception: Si hay un error en la API.
-    """
+    """Obtiene respuesta del modelo de Z.AI."""
     try:
         response = client.chat.completions.create(
             model="glm-4.5-flash",
@@ -232,16 +175,9 @@ def get_response(messages):
             console.print(f"[error]Error: {e}[/error]")
         raise
 
+# Funciones de entrada de usuario
 def get_user_input(prompt="> "):
-    """
-    Obtiene la entrada del usuario.
-    
-    Args:
-        prompt (str): El prompt a mostrar.
-        
-    Returns:
-        str: La entrada del usuario.
-    """
+    """Obtiene entrada del usuario."""
     if sys.stdin.isatty():
         return input(prompt)
     else:
@@ -253,15 +189,7 @@ def get_user_input(prompt="> "):
             return input(prompt)
 
 def ask_confirm(prompt="¿Enviar al modelo? (s/N): "):
-    """
-    Pide confirmación al usuario.
-    
-    Args:
-        prompt (str): El prompt de confirmación.
-        
-    Returns:
-        bool: True si el usuario confirma, False en caso contrario.
-    """
+    """Pide confirmación al usuario."""
     while True:
         respuesta = input(prompt).strip().lower()
         if respuesta in ('s', 'si', 'sí', 'y', 'yes'):
@@ -271,13 +199,9 @@ def ask_confirm(prompt="¿Enviar al modelo? (s/N): "):
         else:
             console.print("[error]Responde 's' o 'n'[/error]")
 
+# Función principal del chat
 def chat_loop(initial_messages=None):
-    """
-    Bucle principal del chat.
-    
-    Args:
-        initial_messages (list, optional): Mensajes iniciales.
-    """
+    """Bucle principal del chat."""
     if initial_messages is None:
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     else:
@@ -305,118 +229,18 @@ def chat_loop(initial_messages=None):
                 console.print("[info]Saliendo del chat...[/info]")
                 break
 
-            # --- BÚSQUEDA ---
+            # Manejar comandos especiales
             if user_input.startswith("/buscar "):
-                query = user_input[8:].strip()
-                if not query:
-                    console.print("[error]Uso: /buscar <palabras clave>[/error]")
-                    continue
-
-                console.print("[info]Buscando...[/info]")
-                search_results = web_search(query)
-                if not search_results:
-                    console.print("[error]No se encontraron resultados o error en búsqueda.[/error]")
-                    continue
-
-                console.print(Panel(search_results, title="📋 Resultados de Búsqueda", border_style="yellow"))
-
-                if not ask_confirm():
-                    console.print("[info]No se envió al modelo. Continuando...[/info]")
-                    continue
-
-                # Pedir comentario adicional
-                comment = get_user_input("[user]Escribe tu comentario o pregunta adicional: [/user]")
-                comment = comment.strip()
-
-                # Sanitizar
-                safe_query = sanitize_content(query)
-                safe_results = sanitize_content(search_results)
-                safe_comment = sanitize_content(comment)
-                
-                messages.append({
-                    "role": "user",
-                    "content": f"Realiza una búsqueda web sobre: {safe_query}\n\nResultados de búsqueda:\n{safe_results}\n\nComentario adicional: {safe_comment}\n\nBasado en estos resultados y el comentario, responde mi consulta original."
-                })
-                response = get_response(messages)
-                console.print(Panel(Markdown(response), title="Asistente", border_style="green"))
-                messages.append({"role": "assistant", "content": sanitize_content(response)})
+                handle_search_command(user_input, messages, "text")
+                continue
+            elif user_input.startswith("/noticias "):
+                handle_search_command(user_input, messages, "news")
+                continue
+            elif user_input.startswith("/leer "):
+                handle_read_command(user_input, messages)
                 continue
 
-            # --- BÚSQUEDA DE NOTICIAS ---
-            if user_input.startswith("/noticias "):
-                query = user_input[10:].strip()
-                if not query:
-                    console.print("[error]Uso: /noticias <palabras clave>[/error]")
-                    continue
-
-                console.print("[info]Buscando noticias...[/info]")
-                search_results = web_search(query, search_type="news")
-                if not search_results:
-                    console.print("[error]No se encontraron resultados o error en búsqueda.[/error]")
-                    continue
-
-                console.print(Panel(search_results, title="📰 Resultados de Noticias", border_style="yellow"))
-
-                if not ask_confirm():
-                    console.print("[info]No se envió al modelo. Continuando...[/info]")
-                    continue
-
-                # Pedir comentario adicional
-                comment = get_user_input("[user]Escribe tu comentario o pregunta adicional: [/user]")
-                comment = comment.strip()
-
-                # Sanitizar
-                safe_query = sanitize_content(query)
-                safe_results = sanitize_content(search_results)
-                safe_comment = sanitize_content(comment)
-                
-                messages.append({
-                    "role": "user",
-                    "content": f"Realiza una búsqueda de noticias sobre: {safe_query}\n\nResultados de noticias:\n{safe_results}\n\nComentario adicional: {safe_comment}\n\nBasado en estos resultados y el comentario, responde mi consulta original."
-                })
-                response = get_response(messages)
-                console.print(Panel(Markdown(response), title="Asistente", border_style="green"))
-                messages.append({"role": "assistant", "content": sanitize_content(response)})
-                continue
-
-            # --- LEER URL ---
-            if user_input.startswith("/leer "):
-                url = user_input[6:].strip().strip('<>')
-                if not url:
-                    console.print("[error]Uso: /leer <URL>[/error]")
-                    continue
-
-                console.print("[info]Extrayendo contenido de la página...[/info]")
-                page_content = fetch_webpage(url)
-                if not page_content:
-                    console.print("[error]No se pudo obtener el contenido de la página.[/error]")
-                    continue
-
-                console.print(Panel(page_content, title=f"📄 Contenido Extraído de {url}", border_style="yellow"))
-
-                if not ask_confirm():
-                    console.print("[info]No se envió al modelo. Continuando...[/info]")
-                    continue
-
-                # Pedir comentario adicional
-                comment = get_user_input("[user]Escribe tu comentario o pregunta adicional: [/user]")
-                comment = comment.strip()
-
-                # Sanitizar
-                safe_url = sanitize_content(url)
-                safe_content = sanitize_content(page_content)
-                safe_comment = sanitize_content(comment)
-                
-                messages.append({
-                    "role": "user",
-                    "content": f"Contenido de la página {safe_url}:\n\n{safe_content}\n\nComentario adicional: {safe_comment}\n\nResponde o analiza según lo que te pregunte."
-                })
-                response = get_response(messages)
-                console.print(Panel(Markdown(response), title="Asistente", border_style="green"))
-                messages.append({"role": "assistant", "content": sanitize_content(response)})
-                continue
-
-            # --- MENSAJE NORMAL ---
+            # Mensaje normal
             safe_input = sanitize_content(user_input)
             if not safe_input:
                 console.print("[error]Mensaje vacío. Escribe algo.[/error]")
@@ -433,10 +257,83 @@ def chat_loop(initial_messages=None):
             console.print(f"[error]Error: {e}[/error]")
             continue
 
+# Manejadores de comandos
+def handle_search_command(user_input, messages, search_type):
+    """Maneja comandos de búsqueda."""
+    prefix = "/noticias " if search_type == "news" else "/buscar "
+    query = user_input[len(prefix):].strip()
+    
+    if not query:
+        console.print(f"[error]Uso: {prefix}<palabras clave>[/error]")
+        return
+
+    console.print("[info]Buscando...[/info]")
+    search_results = web_search(query, search_type=search_type)
+    if not search_results:
+        console.print("[error]No se encontraron resultados o error en búsqueda.[/error]")
+        return
+
+    console.print(Panel(
+        search_results, 
+        title=f"📋 Resultados de {'Noticias' if search_type == 'news' else 'Búsqueda'}", 
+        border_style="yellow"
+    ))
+
+    if not ask_confirm():
+        console.print("[info]No se envió al modelo. Continuando...[/info]")
+        return
+
+    comment = get_user_input("[user]Escribe tu comentario o pregunta adicional: [/user]").strip()
+    
+    safe_query = sanitize_content(query)
+    safe_results = sanitize_content(search_results)
+    safe_comment = sanitize_content(comment)
+    
+    messages.append({
+        "role": "user",
+        "content": f"Realiza una {'búsqueda de noticias' if search_type == 'news' else 'búsqueda web'} sobre: {safe_query}\n\nResultados:\n{safe_results}\n\nComentario adicional: {safe_comment}\n\nBasado en estos resultados y el comentario, responde mi consulta original."
+    })
+    response = get_response(messages)
+    console.print(Panel(Markdown(response), title="Asistente", border_style="green"))
+    messages.append({"role": "assistant", "content": sanitize_content(response)})
+
+def handle_read_command(user_input, messages):
+    """Maneja comando de lectura de URL."""
+    url = user_input[6:].strip().strip('<>')
+    
+    if not url:
+        console.print("[error]Uso: /leer <URL>[/error]")
+        return
+
+    console.print("[info]Extrayendo contenido de la página...[/info]")
+    page_content = fetch_webpage(url)
+    if not page_content:
+        console.print("[error]No se pudo obtener el contenido de la página.[/error]")
+        return
+
+    console.print(Panel(page_content, title=f"📄 Contenido Extraído de {url}", border_style="yellow"))
+
+    if not ask_confirm():
+        console.print("[info]No se envió al modelo. Continuando...[/info]")
+        return
+
+    comment = get_user_input("[user]Escribe tu comentario o pregunta adicional: [/user]").strip()
+    
+    safe_url = sanitize_content(url)
+    safe_content = sanitize_content(page_content)
+    safe_comment = sanitize_content(comment)
+    
+    messages.append({
+        "role": "user",
+        "content": f"Contenido de la página {safe_url}:\n\n{safe_content}\n\nComentario adicional: {safe_comment}\n\nResponde o analiza según lo que te pregunte."
+    })
+    response = get_response(messages)
+    console.print(Panel(Markdown(response), title="Asistente", border_style="green"))
+    messages.append({"role": "assistant", "content": sanitize_content(response)})
+
+# Función principal
 def main():
-    """
-    Función principal del programa.
-    """
+    """Función principal del programa."""
     if not sys.stdin.isatty():
         input_text = sys.stdin.read().strip()
         if not input_text:
