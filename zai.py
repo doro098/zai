@@ -349,11 +349,16 @@ def main():
             try:
                 response = get_response(messages)
                 console.print(Panel(Markdown(response), title="Asistente", border_style="green"))
+                messages.append({"role": "assistant", "content": sanitize_content(response)})
+                chat_loop(initial_messages=messages)
             except Exception as e:
                 console.print(f"[error]Error: {e}[/error]")
-            sys.exit(0)
         else:
-            user_message = f"Analiza esto brevemente.\n\n--- INICIO DEL TEXTO ---\n{input_text}\n--- FIN ---"
+            chat_loop()
+    else:
+        if len(sys.argv) > 1:
+            extra_instruction = " ".join(sys.argv[1:])
+            user_message = f"{extra_instruction}"
             messages = [
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": sanitize_content(user_message)}
@@ -365,9 +370,8 @@ def main():
                 chat_loop(initial_messages=messages)
             except Exception as e:
                 console.print(f"[error]Error: {e}[/error]")
-                sys.exit(1)
-    else:
-        chat_loop()
+        else:
+            chat_loop()
 
 if __name__ == "__main__":
     main()
